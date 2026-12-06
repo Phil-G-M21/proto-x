@@ -4,6 +4,14 @@ A handheld, multi-protocol RF and security research tool built on the ESP32-S3. 
 
 Built as an independent hardware and firmware project. Inspired by the open-source work of Bruce (pr3y) and the ESP32 Marauder (justcallmekoko).
 
+## Photos
+
+![PROTO X capturing a WPA handshake](images/handshake-capture.jpg)
+
+![Bare PROTO X PCBs](images/pcb-boards.jpg)
+
+![PROTO X running the NRF24 scanner, next to the base board](images/device-nrf-scanner.jpg)
+
 ## What it does
 
 - WiFi: network scan, handshake capture (WPA/WPA2, EAPOL and PMKID), client-targeted deauth, evil-twin captive portal
@@ -26,6 +34,8 @@ Built as an independent hardware and firmware project. Inspired by the open-sour
 - TP4056 charging, single-cell LiPo
 
 Custom two-board PCB design, built on the Bruce Smoochiee reference layout.
+
+The PCB gerber fabrication files are in `hardware/` (top and base boards), ready to send to a board house.
 
 ## Building
 
