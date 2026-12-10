@@ -172,6 +172,7 @@ enum Screen {
   SCR_CAPTURE,
   SCR_IR_PICK,
   SCR_IR_SAVE,
+  SCR_IR_JAM,
   SCR_QUICK_KBD,
   SCR_NAME,
   SCR_EMULATE,
@@ -255,6 +256,7 @@ bool   redraw = true;
 #define HOME_COUNT 12
 int homeSel    = 0;
 int irSel      = 0;
+bool irJamActive = false;   // IR jammer running
 int irMode     = 0;  // 0=read  1=emit
 int readSel    = 0;
 int pickSel    = 0;
@@ -8682,9 +8684,9 @@ void drawHome(){
 // ════════════════════════════════════════════════════════════════
 void drawIR(){
   lcd.fillScreen(C_BG);
-  // irSel: 0=Read(left)  1=Emit(right)
-  const unsigned char* ico = (irSel==0) ? ico_read : ico_emit;
-  const char* lbl           = (irSel==0) ? "Read"   : "Emit";
+  // irSel: 0=Read(left)  1=Emit  2=Jam(right)
+  const unsigned char* ico = (irSel==0) ? ico_read : ico_emit;  // Jam reuses emit icon
+  const char* lbl           = (irSel==0) ? "Read" : (irSel==1) ? "Emit" : "Jam";
   int ix=(SW-110)/2, iy=(SH-110)/2-8;
   if(iy<0) iy=0;
   drawBmp(ix, iy, ico, 110, 110, C_ACCENT);
@@ -8696,10 +8698,45 @@ void drawIR(){
     lcd.fillTriangle(6,ay+8,20,ay,20,ay+16,C_SURF2);
     lcd.drawTriangle(6,ay+8,20,ay,20,ay+16,C_ACCENT);
   }
-  if(irSel<1){
+  if(irSel<2){
     lcd.fillTriangle(SW-6,ay+8,SW-20,ay,SW-20,ay+16,C_SURF2);
     lcd.drawTriangle(SW-6,ay+8,SW-20,ay,SW-20,ay+16,C_ACCENT);
   }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SCR_IR_JAM  — floods the IR band so nearby remotes stop working
+// ════════════════════════════════════════════════════════════════
+void drawIRJam(){
+  lcd.fillScreen(C_BG);
+  lcd.fillRect(0,0,SW,22,C_SURF);
+  lcd.drawFastHLine(0,22,SW,C_ACCENT);
+  t(8,4,"IR JAMMER",C_ACCENT,2);
+  if(irJamActive){
+    tC(SH/2-24,"JAMMING",C_RED,3);
+    int bw=SW-60, slot=bw/14;
+    for(int i=0;i<14;i++){
+      int h=6+((millis()/40 + i*7) % 28);
+      lcd.fillRect(30 + i*slot, SH/2+22-h, slot-3, h, C_ACCENT);
+    }
+  } else {
+    tC(SH/2-10,"IDLE",C_LTGRAY,3);
+  }
+}
+
+// Flood the IR band with random-length 38kHz bursts while sweeping the
+// carrier 36-40kHz. Random timing defeats the receiver's AGC (a steady
+// carrier gets filtered out) and stops any decoder locking, so nearby
+// remotes are swamped. Blocking by design while the screen is active.
+void irJamStep(){
+  if(!irJamActive) return;
+  static uint8_t khz=38;
+  irTx.enableIROut(khz);
+  for(int i=0;i<30;i++){
+    irTx.mark(random(90, 520));
+    irTx.space(random(40, 260));
+  }
+  khz++; if(khz>40) khz=36;
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -10931,6 +10968,7 @@ void setup(){
     void drawScreen(){
       if(scr==SCR_HOME){ drawHome(); return; }
       if(scr==SCR_IR){ drawIR(); return; }
+      if(scr==SCR_IR_JAM){ drawIRJam(); return; }
       if(scr==SCR_TVBGONE){ drawTVBGone(); return; }
       if(scr==SCR_IR_READ){ drawIRRead(); return; }
       if(scr==SCR_IR_INSTANCE){ drawIRInstance(); return; }
@@ -11071,9 +11109,21 @@ void loop(){
 
     case SCR_IR:
       if(bFire[BUP]){if(irSel>0){irSel--;redraw=true;}}
-      if(bFire[BDN]){if(irSel<1){irSel++;redraw=true;}}
-      if(bFire[BOK]){irMode=irSel;readSel=0;devRowScroll=0;scr=SCR_IR_READ;redraw=true;}
+      if(bFire[BDN]){if(irSel<2){irSel++;redraw=true;}}
+      if(bFire[BOK]){
+        if(irSel==2){ irJamActive=false; scr=SCR_IR_JAM; redraw=true; }
+        else { irMode=irSel;readSel=0;devRowScroll=0;scr=SCR_IR_READ;redraw=true; }
+      }
       if(bFire[BBK]){scr=SCR_HOME;redraw=true;}
+      break;
+
+    case SCR_IR_JAM:
+      if(bFire[BOK]){ irJamActive=!irJamActive; redraw=true; }
+      if(bFire[BBK]){ irJamActive=false; scr=SCR_IR; redraw=true; }
+      if(irJamActive){
+        irJamStep();
+        { static uint32_t lastJ=0; if(millis()-lastJ>120){ lastJ=millis(); redraw=true; } }
+      }
       break;
 
 
