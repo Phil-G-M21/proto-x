@@ -26,6 +26,8 @@
 #include <ELECHOUSE_CC1101_SRC_DRV.h>
 #include <esp_chip_info.h>
 #include <esp_system.h>
+#include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include "USB.h"
 #include "USBHIDKeyboard.h"
 #include "USBHIDConsumerControl.h"
@@ -6645,6 +6647,25 @@ int accentIdx(){
   return 0;
 }
 
+// Dual boot: hand control to the Bruce firmware living in the ota_1 slot.
+// esp_ota_set_boot_partition validates the image first, so if Bruce was
+// never flashed into ota_1 it returns an error and we stay in PROTO X.
+// On the next power-up the bootloader still honours otadata, so to get
+// back here you pick "Boot PROTO X" inside Bruce (or reflash slot 0).
+void bootToBruce(){
+  const esp_partition_t* p = esp_partition_find_first(
+      ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, NULL);
+  bool ok = p && (esp_ota_set_boot_partition(p) == ESP_OK);
+  lcd.fillRect(0, SH/2-14, SW, 28, ok ? C_ACCENT : C_RED);
+  lcd.setTextColor(C_BG); lcd.setTextSize(2);
+  const char* msg = ok ? "BOOTING BRUCE" : "BRUCE NOT FOUND";
+  lcd.setCursor((SW - (int)strlen(msg)*12)/2, SH/2-8);
+  lcd.print(msg);
+  lcdFlush();
+  delay(900);
+  if(ok) esp_restart();
+}
+
 void drawSettings(){
   lcd.fillRect(0,0,SW,SH,C_BG);
 
@@ -6660,12 +6681,12 @@ void drawSettings(){
   lcd.fillCircle(SW-14, 11, 2, C_ACCENT);
 
   // Settings list
-  const char* OPTS[5] = {"UI Color", "Brightness", "Device Info", "Companion", "Reset NVS"};
+  const char* OPTS[6] = {"UI Color", "Brightness", "Device Info", "Companion", "Reset NVS", "Boot Bruce"};
   const int listY = 26;
   const int listH = SH - listY;
-  const int rowH  = listH / 5;
+  const int rowH  = listH / 6;
 
-  for(int i=0; i<5; i++){
+  for(int i=0; i<6; i++){
     bool sel = (i == settingsSel);
     int y = listY + i * rowH;
 
@@ -12020,7 +12041,7 @@ void loop(){
 
     case SCR_SETTINGS:
       if(bFire[BUP]){if(settingsSel>0){settingsSel--;redraw=true;}}
-      if(bFire[BDN]){if(settingsSel<4){settingsSel++;redraw=true;}}
+      if(bFire[BDN]){if(settingsSel<5){settingsSel++;redraw=true;}}
       if(bFire[BOK]){
         if(settingsSel==0){
           accentPickSel = accentIdx();
@@ -12061,6 +12082,9 @@ void loop(){
             delay(1200);
           }
           redraw=true;
+        } else if(settingsSel==5){
+          bootToBruce();   // reboots into Bruce if it is flashed in ota_1
+          redraw=true;     // only reached if Bruce slot is empty
         }
       }
       if(bFire[BBK]){scr=SCR_HOME;redraw=true;}

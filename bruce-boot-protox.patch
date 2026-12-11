@@ -1,0 +1,29 @@
+diff --git a/src/core/menu_items/OthersMenu.cpp b/src/core/menu_items/OthersMenu.cpp
+index 40f9956..2c48d29 100644
+--- a/src/core/menu_items/OthersMenu.cpp
++++ b/src/core/menu_items/OthersMenu.cpp
+@@ -12,10 +12,24 @@
+ #include "modules/others/u2f.h"
+ // Removed: #include "modules/others/timer.h"
+ 
++#include "esp_ota_ops.h"
++#include "esp_partition.h"
++
++// Dual boot: jump back to the PROTO X firmware living in the ota_0 slot.
++// esp_ota_set_boot_partition validates the image, so if ota_0 is empty
++// nothing happens and we fall through back to the menu.
++static void bootToProtoX() {
++    const esp_partition_t *p = esp_partition_find_first(
++        ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, NULL
++    );
++    if (p && esp_ota_set_boot_partition(p) == ESP_OK) esp_restart();
++}
++
+ void OthersMenu::optionsMenu() {
+     options = {
+         {"QRCodes",      qrcode_menu                  },
+         {"Megalodon",    shark_setup                  },
++        {"Boot PROTO X", []() { bootToProtoX(); }     },
+ 
+ #if defined(HAS_MICROPHONE)
+         {"Microphone",   [this]() { micMenu(); }      }, //@deveclipse
